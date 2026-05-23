@@ -18,6 +18,7 @@
 - 同时支持静态图片、视频壁纸和 Wallpaper Engine 项目
 - 启动时自动恢复上一次成功应用的壁纸
 - 可保存每个 Wallpaper Engine 项目的属性覆盖值
+- 可保存可复用的 `linux-wallpaperengine` 启动参数，例如 FPS、缩放、音频和全屏暂停行为
 - 可在界面中直接切换扫描目录和输出显示器
 - 提供按壁纸单独控制的预览模糊开关，适合防旁观
 
@@ -29,6 +30,7 @@
 - 记住上一次成功应用的壁纸，并在启动时恢复
 - 支持命令行直接应用指定壁纸
 - 可保存 Wallpaper Engine 项目的属性覆盖值
+- 可在配置中持久化 Wallpaper Engine 启动参数
 - 可在界面里修改扫描目录和输出显示器
 - 可在 GUI 中对单张壁纸预览启用模糊保护
 
@@ -110,7 +112,19 @@ prop=/path/to/project\tgod_rays\t0
 - `output`：壁纸应用时使用的显示器输出名称
 - `root`：Web 界面扫描的根目录
 - `last`：最近一次成功应用的壁纸路径
+- `engine.*`：用于视频和 Wallpaper Engine 项目的 `linux-wallpaperengine` 启动参数
 - `prop`：Wallpaper Engine 项目属性覆盖值
+
+引擎配置示例：
+
+```ini
+engine.fps=45
+engine.silent=1
+engine.scaling=fill
+engine.clamping=repeat
+engine.no_fullscreen_pause=1
+engine.fullscreen_pause_ignore_appid=steam
+```
 
 ## 环境变量
 

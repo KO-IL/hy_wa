@@ -8,6 +8,8 @@ mod instance;
 mod model;
 #[path = "fs/paths.rs"]
 mod paths;
+#[path = "engine/properties.rs"]
+mod properties;
 #[path = "fs/scanner.rs"]
 mod scanner;
 #[path = "app/state_ops.rs"]
@@ -16,8 +18,6 @@ mod state_ops;
 mod text;
 #[path = "engine/wallpaper.rs"]
 mod wallpaper;
-#[path = "engine/properties.rs"]
-mod properties;
 #[path = "gui/web.rs"]
 mod web;
 
@@ -49,11 +49,6 @@ fn main() {
         settings.output = DEFAULT_OUTPUT.to_string();
     }
 
-    let wallpapers = if apply_mode || restore_mode {
-        Vec::new()
-    } else {
-        scan_wallpapers(&root)
-    };
     let mut state = AppState {
         root,
         engine_bin,
@@ -62,7 +57,7 @@ fn main() {
         engine_ld_library_path,
         project_overrides: settings.project_overrides.clone(),
         settings,
-        wallpapers,
+        wallpapers: Vec::new(),
         active_engine_pid: None,
     };
 
@@ -87,12 +82,10 @@ fn main() {
         }
     };
 
-    let shared = std::sync::Arc::new(std::sync::Mutex::new(state));
+    restore_last_wallpaper(&mut state);
+    state.wallpapers = scan_wallpapers(&state.root);
 
-    {
-        let mut guard = shared.lock().unwrap();
-        restore_last_wallpaper(&mut guard);
-    }
+    let shared = std::sync::Arc::new(std::sync::Mutex::new(state));
 
     let shared_for_bg = std::sync::Arc::clone(&shared);
     thread::spawn(move || {

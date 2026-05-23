@@ -133,7 +133,7 @@ fn handle_connection(mut stream: TcpStream, shared: Arc<Mutex<AppState>>) -> std
             write_text_response(
                 &mut stream,
                 "200 OK",
-                &format!("Output saved: {}", settings.output),
+                &format!("输出已保存：{}", settings.output),
             )
         }
         "/api/set_root" => {
@@ -163,9 +163,10 @@ fn handle_connection(mut stream: TcpStream, shared: Arc<Mutex<AppState>>) -> std
             write_text_response(
                 &mut stream,
                 "200 OK",
-                &format!("Root saved: {}", canonical.display()),
+                &format!("扫描目录已保存：{}", canonical.display()),
             )
         }
+        "/api/set_engine" => handle_set_engine(&mut stream, &shared, &params),
         "/api/apply" => {
             let Some(path_value) = params.get("path") else {
                 return write_text_response(&mut stream, "400 Bad Request", "Missing path.");
@@ -175,12 +176,12 @@ fn handle_connection(mut stream: TcpStream, shared: Arc<Mutex<AppState>>) -> std
                 .map_err(|_| std::io::Error::other("state lock poisoned"))?;
             let code = apply_and_save(&mut guard, path_value, true);
             if code == 0 {
-                write_text_response(&mut stream, "200 OK", "Wallpaper applied.")
+                write_text_response(&mut stream, "200 OK", "壁纸已应用。")
             } else {
                 write_text_response(
                     &mut stream,
                     "500 Internal Server Error",
-                    "Wallpaper apply failed. Check terminal logs.",
+                    "壁纸应用失败，请检查终端日志。",
                 )
             }
         }
@@ -207,7 +208,9 @@ fn build_state_json(state: &AppState) -> String {
     body.push_str(&json_escape(&state.root.to_string_lossy()));
     body.push_str("\",\"output\":\"");
     body.push_str(&json_escape(&state.settings.output));
-    body.push_str("\",\"last\":");
+    body.push_str("\",\"engine\":");
+    body.push_str(&build_engine_json(state));
+    body.push_str(",\"last\":");
     match &state.settings.last_wallpaper {
         Some(last) => {
             body.push('"');
@@ -237,6 +240,71 @@ fn build_state_json(state: &AppState) -> String {
             body.push_str("null");
         }
         body.push_str("}");
+    }
+    body.push_str("]}");
+    body
+}
+
+fn build_engine_json(state: &AppState) -> String {
+    let engine = &state.settings.engine;
+    let mut body = String::new();
+    body.push('{');
+    body.push_str("\"silent\":");
+    body.push_str(if engine.silent { "true" } else { "false" });
+    body.push_str(",\"volume\":");
+    if let Some(volume) = engine.volume {
+        body.push_str(&volume.to_string());
+    } else {
+        body.push_str("null");
+    }
+    body.push_str(",\"noAutomute\":");
+    body.push_str(if engine.no_automute { "true" } else { "false" });
+    body.push_str(",\"noAudioProcessing\":");
+    body.push_str(if engine.no_audio_processing {
+        "true"
+    } else {
+        "false"
+    });
+    body.push_str(",\"fps\":");
+    body.push_str(&engine.fps.to_string());
+    body.push_str(",\"scaling\":\"");
+    body.push_str(&json_escape(&engine.scaling));
+    body.push_str("\",\"clamping\":\"");
+    body.push_str(&json_escape(&engine.clamping));
+    body.push_str("\",\"assetsDir\":");
+    push_optional_json_string(&mut body, engine.assets_dir.as_deref());
+    body.push_str(",\"disableMouse\":");
+    body.push_str(if engine.disable_mouse {
+        "true"
+    } else {
+        "false"
+    });
+    body.push_str(",\"disableParallax\":");
+    body.push_str(if engine.disable_parallax {
+        "true"
+    } else {
+        "false"
+    });
+    body.push_str(",\"noFullscreenPause\":");
+    body.push_str(if engine.no_fullscreen_pause {
+        "true"
+    } else {
+        "false"
+    });
+    body.push_str(",\"fullscreenPauseOnlyActive\":");
+    body.push_str(if engine.fullscreen_pause_only_active {
+        "true"
+    } else {
+        "false"
+    });
+    body.push_str(",\"fullscreenPauseIgnoreAppids\":[");
+    for (index, appid) in engine.fullscreen_pause_ignore_appids.iter().enumerate() {
+        if index > 0 {
+            body.push(',');
+        }
+        body.push('"');
+        body.push_str(&json_escape(appid));
+        body.push('"');
     }
     body.push_str("]}");
     body
@@ -338,6 +406,90 @@ fn handle_set_property(
     write_text_response(stream, "200 OK", &body)
 }
 
+fn handle_set_engine(
+    stream: &mut TcpStream,
+    shared: &Arc<Mutex<AppState>>,
+    params: &HashMap<String, String>,
+) -> io::Result<()> {
+    let fps = params
+        .get("fps")
+        .and_then(|value| value.trim().parse::<u32>().ok())
+        .filter(|value| *value > 0)
+        .unwrap_or(60);
+    let volume = params.get("volume").and_then(|value| {
+        let trimmed = value.trim();
+        if trimmed.is_empty() {
+            None
+        } else {
+            trimmed.parse::<u32>().ok()
+        }
+    });
+    let scaling = params
+        .get("scaling")
+        .map(|value| value.trim().to_ascii_lowercase())
+        .unwrap_or_else(|| "default".to_string());
+    if !matches!(
+        scaling.as_str(),
+        "" | "default" | "stretch" | "fit" | "fill"
+    ) {
+        return write_text_response(stream, "400 Bad Request", "Invalid scaling mode.");
+    }
+    let clamping = params
+        .get("clamping")
+        .map(|value| value.trim().to_ascii_lowercase())
+        .unwrap_or_default();
+    if !matches!(clamping.as_str(), "" | "clamp" | "border" | "repeat") {
+        return write_text_response(stream, "400 Bad Request", "Invalid clamping mode.");
+    }
+    let assets_dir = params
+        .get("assets_dir")
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty());
+    let ignore_appids = params
+        .get("ignore_appids")
+        .map(|value| {
+            value
+                .split(',')
+                .map(str::trim)
+                .filter(|part| !part.is_empty())
+                .map(str::to_string)
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+
+    let mut guard = shared
+        .lock()
+        .map_err(|_| io::Error::other("state lock poisoned"))?;
+    guard.settings.engine.silent = param_flag(params, "silent");
+    guard.settings.engine.volume = volume;
+    guard.settings.engine.no_automute = param_flag(params, "no_automute");
+    guard.settings.engine.no_audio_processing = param_flag(params, "no_audio_processing");
+    guard.settings.engine.fps = fps;
+    guard.settings.engine.scaling = if scaling.is_empty() {
+        "default".to_string()
+    } else {
+        scaling
+    };
+    guard.settings.engine.clamping = clamping;
+    guard.settings.engine.assets_dir = assets_dir;
+    guard.settings.engine.disable_mouse = param_flag(params, "disable_mouse");
+    guard.settings.engine.disable_parallax = param_flag(params, "disable_parallax");
+    guard.settings.engine.no_fullscreen_pause = param_flag(params, "no_fullscreen_pause");
+    guard.settings.engine.fullscreen_pause_only_active =
+        param_flag(params, "fullscreen_pause_only_active");
+    guard.settings.engine.fullscreen_pause_ignore_appids = ignore_appids;
+    if let Some(last) = guard.settings.last_wallpaper.clone() {
+        if !matches!(classify_target(Path::new(&last)), MediaKind::Image) {
+            let _ = apply_wallpaper(&mut guard, &last);
+        }
+    }
+    let settings = guard.settings.clone();
+    drop(guard);
+    let _ = save_settings(&settings);
+
+    write_text_response(stream, "200 OK", "引擎选项已保存。")
+}
+
 fn build_properties_json(
     path: &str,
     project_dir: &str,
@@ -412,6 +564,13 @@ fn parse_query(query: &str) -> HashMap<String, String> {
         params.insert(key, value);
     }
     params
+}
+
+fn param_flag(params: &HashMap<String, String>, key: &str) -> bool {
+    params
+        .get(key)
+        .map(|value| matches!(value.trim(), "1" | "true" | "yes" | "on"))
+        .unwrap_or(false)
 }
 
 fn serve_media_file(

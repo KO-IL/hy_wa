@@ -155,6 +155,112 @@
       animation: fadeIn 0.5s ease 0.1s both;
     }
 
+    .engine-panel {
+      margin-top: 16px;
+      padding: 18px 20px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      animation: fadeIn 0.5s ease 0.15s both;
+    }
+
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .panel-title {
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+
+    .panel-sub {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .engine-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      align-items: end;
+    }
+
+    .input-group.select-group,
+    .input-group.check-group {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 6px;
+    }
+
+    .toolbar select,
+    .engine-panel select {
+      background: rgba(0, 0, 0, 0.3);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 10px 14px;
+      font-size: 13px;
+      font-family: inherit;
+      min-width: 150px;
+    }
+
+    .engine-panel input[type="text"],
+    .engine-panel input[type="number"] {
+      width: 100%;
+      background: rgba(0, 0, 0, 0.3);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 10px 14px;
+      font-size: 13px;
+      font-family: inherit;
+      transition: all 0.2s ease;
+    }
+
+    .engine-panel input[type="text"]:focus,
+    .engine-panel input[type="number"]:focus,
+    .engine-panel select:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+
+    .check-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .check-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.2);
+      color: var(--text);
+      font-size: 12px;
+    }
+
+    .check-chip input {
+      accent-color: var(--accent);
+    }
+
+    .panel-actions {
+      display: flex;
+      justify-content: flex-end;
+      margin-top: 14px;
+    }
+
     .input-group {
       display: flex;
       align-items: center;
@@ -474,7 +580,7 @@
     }
 
     .card.active:not(.selected)::after {
-      content: 'Live';
+      content: '当前';
       position: absolute;
       top: 12px;
       left: 12px;
@@ -1056,6 +1162,7 @@
         const statusType = ref('info')
         const scanRoot = ref('')
         const output = ref('')
+        const engineOptions = ref(defaultEngineOptions())
         const volume = ref(100)
         const loading = ref(true)
         const previewItem = ref(null)
@@ -1079,6 +1186,24 @@
           statusType.value = type
         }
 
+        function defaultEngineOptions() {
+          return {
+            silent: false,
+            volume: '',
+            noAutomute: false,
+            noAudioProcessing: false,
+            fps: 60,
+            scaling: 'default',
+            clamping: '',
+            assetsDir: '',
+            disableMouse: false,
+            disableParallax: false,
+            noFullscreenPause: false,
+            fullscreenPauseOnlyActive: false,
+            ignoreAppids: '',
+          }
+        }
+
         async function fetchText(url) {
           const res = await fetch(url)
           const text = await res.text()
@@ -1096,10 +1221,10 @@
         const wallpaperCount = computed(() => appState.value?.items?.length || 0)
         const scanMetaText = computed(() => {
           const count = wallpaperCount.value
-          return `${count} wallpaper${count === 1 ? "" : "s"}`
+          return `共 ${count} 张壁纸`
         })
         const updateTimeText = computed(() => {
-          if (!lastRefreshTime.value) return "just now"
+          if (!lastRefreshTime.value) return "刚刚"
           return timeFormatter.format(lastRefreshTime.value)
         })
 
@@ -1120,7 +1245,7 @@
               blurredPaths.value = parsed
             }
           } catch (err) {
-            console.warn("Failed to load privacy blur settings:", err)
+            console.warn("加载隐私模糊设置失败:", err)
           }
         }
 
@@ -1128,7 +1253,7 @@
           try {
             localStorage.setItem(PRIVACY_BLUR_STORAGE_KEY, JSON.stringify(blurredPaths.value))
           } catch (err) {
-            console.warn("Failed to save privacy blur settings:", err)
+            console.warn("保存隐私模糊设置失败:", err)
           }
         }
 
@@ -1189,21 +1314,41 @@
           lastRefreshTime.value = new Date()
           scanRoot.value = appState.value.root || ''
           output.value = appState.value.output || ''
+          syncEngineOptions(appState.value.engine || {})
           ensureSelection()
           if (selectedPath.value) {
             await loadProperties(selectedPath.value)
           }
         }
 
+        function syncEngineOptions(engine) {
+          engineOptions.value = {
+            ...defaultEngineOptions(),
+            silent: !!engine.silent,
+            volume: engine.volume == null ? '' : String(engine.volume),
+            noAutomute: !!engine.noAutomute,
+            noAudioProcessing: !!engine.noAudioProcessing,
+            fps: Number(engine.fps || 60),
+            scaling: engine.scaling || 'default',
+            clamping: engine.clamping || '',
+            assetsDir: engine.assetsDir || '',
+            disableMouse: !!engine.disableMouse,
+            disableParallax: !!engine.disableParallax,
+            noFullscreenPause: !!engine.noFullscreenPause,
+            fullscreenPauseOnlyActive: !!engine.fullscreenPauseOnlyActive,
+            ignoreAppids: Array.isArray(engine.fullscreenPauseIgnoreAppids) ? engine.fullscreenPauseIgnoreAppids.join(', ') : '',
+          }
+        }
+
         async function refreshList({ quiet = false } = {}) {
           await fetchText("/api/refresh")
           await loadList()
-          if (!quiet) setStatus("Directory rescan complete")
+          if (!quiet) setStatus("目录重新扫描完成")
         }
 
         async function applyWallpaper(path) {
           try {
-            setStatus("Applying wallpaper...", 'info')
+            setStatus("正在应用壁纸...", 'info')
             const message = await fetchText("/api/apply?path=" + encodeURIComponent(path))
             setStatus(message)
             await loadList()
@@ -1214,7 +1359,7 @@
 
         async function saveOutput() {
           const value = output.value.trim()
-          if (!value) { setStatus("Output is required", 'error'); return }
+          if (!value) { setStatus("显示输出不能为空", 'error'); return }
           try {
             const message = await fetchText("/api/set_output?output=" + encodeURIComponent(value))
             setStatus(message)
@@ -1224,12 +1369,45 @@
 
         async function saveRoot() {
           const value = scanRoot.value.trim()
-          if (!value) { setStatus("Root directory is required", 'error'); return }
+          if (!value) { setStatus("扫描目录不能为空", 'error'); return }
           try {
             const message = await fetchText("/api/set_root?root=" + encodeURIComponent(value))
             setStatus(message)
             await loadList()
           } catch (err) { setStatus(String(err), 'error') }
+        }
+
+        async function saveEngineOptions() {
+          const fps = Math.max(1, parseInt(engineOptions.value.fps, 10) || 60)
+          const scaling = (engineOptions.value.scaling || 'default').trim().toLowerCase()
+          const clamping = (engineOptions.value.clamping || '').trim().toLowerCase()
+          const volumeValue = String(engineOptions.value.volume || '').trim()
+          if (volumeValue && Number.isNaN(parseInt(volumeValue, 10))) {
+            setStatus("引擎音量必须是数字", 'error')
+            return
+          }
+          try {
+            const query = new URLSearchParams({
+              silent: engineOptions.value.silent ? '1' : '0',
+              volume: volumeValue,
+              no_automute: engineOptions.value.noAutomute ? '1' : '0',
+              no_audio_processing: engineOptions.value.noAudioProcessing ? '1' : '0',
+              fps: String(fps),
+              scaling,
+              clamping,
+              assets_dir: String(engineOptions.value.assetsDir || '').trim(),
+              disable_mouse: engineOptions.value.disableMouse ? '1' : '0',
+              disable_parallax: engineOptions.value.disableParallax ? '1' : '0',
+              no_fullscreen_pause: engineOptions.value.noFullscreenPause ? '1' : '0',
+              fullscreen_pause_only_active: engineOptions.value.fullscreenPauseOnlyActive ? '1' : '0',
+              ignore_appids: String(engineOptions.value.ignoreAppids || '').trim(),
+            })
+            const message = await fetchText("/api/set_engine?" + query.toString())
+            setStatus(message)
+            await loadList()
+          } catch (err) {
+            setStatus(String(err), 'error')
+          }
         }
 
         async function loadVolume() {
@@ -1258,9 +1436,9 @@
         }
 
         function getKindLabel(kind) {
-          if (kind === "project") return "Project"
-          if (kind === "video") return "Video"
-          return "Image"
+          if (kind === "project") return "项目"
+          if (kind === "video") return "视频"
+          return "图片"
         }
 
         function thumbUrl(thumb) {
@@ -1283,7 +1461,7 @@
 
         async function applySelectedWallpaper() {
           if (!selectedItem.value) {
-            setStatus("No wallpaper selected", 'error')
+            setStatus("尚未选择壁纸", 'error')
             return
           }
           await applyWallpaper(selectedItem.value.path)
@@ -1366,7 +1544,7 @@
         async function saveProjectProperty(prop) {
           if (!selectedItem.value) return
           try {
-            setStatus(`Saving ${prop.label}...`, 'info')
+            setStatus(`正在保存 ${prop.label}...`, 'info')
             const query = new URLSearchParams({
               path: selectedItem.value.path,
               key: prop.key,
@@ -1379,7 +1557,7 @@
               error: '',
             })
             hydratePropertyDrafts(data.properties)
-            setStatus(`${prop.label} updated`)
+            setStatus(`${prop.label} 已更新`)
           } catch (err) {
             setStatus(String(err), 'error')
           }
@@ -1432,7 +1610,7 @@
           loadBlurredPaths()
           try {
             await loadList()
-            setStatus("Click a wallpaper card to open its settings panel", 'info')
+            setStatus("点击任意壁纸卡片可打开设置面板", 'info')
           } catch (err) {
             setStatus(String(err), 'error')
           }
@@ -1448,12 +1626,12 @@
         })
 
         return {
-          appState, statusMessage, statusType, scanRoot, output, volume, loading,
+          appState, statusMessage, statusType, scanRoot, output, engineOptions, volume, loading,
           wallpaperCount, scanMetaText, updateTimeText, previewItem, previewPos,
           selectedPath, selectedItem, propertyState, propertyDrafts, selectedSettingsCount,
           blurredPaths, selectedItemBlurred,
           settingsOpen,
-          applyWallpaper, applySelectedWallpaper, saveOutput, saveRoot, refreshList,
+          applyWallpaper, applySelectedWallpaper, saveOutput, saveRoot, saveEngineOptions, refreshList,
           onVolumeInput, onVolumeChange, volUp, volDown,
           getKindClass, getKindLabel, thumbUrl, mediaUrl,
           showPreview, hidePreview, selectWallpaper, closeSettings, saveProjectProperty,
@@ -1468,24 +1646,24 @@
             <div class="logo">W</div>
             <div class="header-text">
               <h1>wall-set</h1>
-              <div class="sub">{{ appState?.root || 'Loading...' }}</div>
+              <div class="sub">{{ appState?.root || '加载中...' }}</div>
             </div>
           </div>
 
           <div class="toolbar">
             <div class="input-group">
-              <label>Root</label>
+              <label>扫描目录</label>
               <input v-model="scanRoot" type="text" placeholder="/path/to/wallpapers" />
-              <button class="btn btn-accent" @click="saveRoot">Save</button>
+              <button class="btn btn-accent" @click="saveRoot">保存</button>
             </div>
             <div class="separator"></div>
             <div class="input-group">
-              <label>Output</label>
+              <label>显示输出</label>
               <input v-model="output" type="text" placeholder="DP-3" />
-              <button class="btn btn-accent" @click="saveOutput">Save</button>
+              <button class="btn btn-accent" @click="saveOutput">保存</button>
             </div>
             <div class="separator"></div>
-            <button class="btn" @click="refreshList"><span>↻</span> Rescan</button>
+            <button class="btn" @click="refreshList"><span>↻</span> 重新扫描</button>
             <div class="volume-control">
               <span class="volume-icon">🔊</span>
               <button class="vol-btn" @click="volDown">−</button>
@@ -1495,19 +1673,79 @@
             </div>
           </div>
 
+          <section class="engine-panel">
+            <div class="panel-head">
+              <div>
+                <div class="panel-title">Wallpaper Engine 启动选项</div>
+                <div class="panel-sub">这些设置会应用到通过 linux-wallpaperengine 启动的视频和项目壁纸</div>
+              </div>
+            </div>
+
+            <div class="engine-grid">
+              <div class="input-group check-group">
+                <label>FPS</label>
+                <input v-model="engineOptions.fps" type="number" min="1" placeholder="60" />
+              </div>
+              <div class="input-group check-group">
+                <label>引擎音量</label>
+                <input v-model="engineOptions.volume" type="number" min="0" placeholder="可选" />
+              </div>
+              <div class="input-group select-group">
+                <label>缩放模式</label>
+                <select v-model="engineOptions.scaling">
+                  <option value="default">默认</option>
+                  <option value="stretch">拉伸</option>
+                  <option value="fit">适应</option>
+                  <option value="fill">填充</option>
+                </select>
+              </div>
+              <div class="input-group select-group">
+                <label>边缘处理</label>
+                <select v-model="engineOptions.clamping">
+                  <option value="">默认</option>
+                  <option value="clamp">clamp</option>
+                  <option value="border">border</option>
+                  <option value="repeat">repeat</option>
+                </select>
+              </div>
+              <div class="input-group check-group">
+                <label>资源目录</label>
+                <input v-model="engineOptions.assetsDir" type="text" placeholder="/path/to/assets" />
+              </div>
+              <div class="input-group check-group">
+                <label>忽略的全屏 app_id</label>
+                <input v-model="engineOptions.ignoreAppids" type="text" placeholder="steam, mpv" />
+              </div>
+            </div>
+
+            <div class="check-row">
+              <label class="check-chip"><input v-model="engineOptions.silent" type="checkbox" /> 静音</label>
+              <label class="check-chip"><input v-model="engineOptions.noAutomute" type="checkbox" /> 不自动静音</label>
+              <label class="check-chip"><input v-model="engineOptions.noAudioProcessing" type="checkbox" /> 禁用音频处理</label>
+              <label class="check-chip"><input v-model="engineOptions.disableMouse" type="checkbox" /> 禁用鼠标交互</label>
+              <label class="check-chip"><input v-model="engineOptions.disableParallax" type="checkbox" /> 禁用视差</label>
+              <label class="check-chip"><input v-model="engineOptions.noFullscreenPause" type="checkbox" /> 全屏时不暂停</label>
+              <label class="check-chip"><input v-model="engineOptions.fullscreenPauseOnlyActive" type="checkbox" /> 仅激活全屏时暂停</label>
+            </div>
+
+            <div class="panel-actions">
+              <button class="btn btn-accent" @click="saveEngineOptions">保存引擎选项</button>
+            </div>
+          </section>
+
           <div class="stats-bar">
             <div class="stat-item">
-              <div class="stat-icon">📁</div>
+                <div class="stat-icon">📁</div>
               <div class="stat-info">
                 <div class="stat-value">{{ scanMetaText }}</div>
-                <div class="stat-label">Total</div>
+                <div class="stat-label">总数</div>
               </div>
             </div>
             <div class="stat-item">
               <div class="stat-icon">🕐</div>
               <div class="stat-info">
                 <div class="stat-value">{{ updateTimeText }}</div>
-                <div class="stat-label">Last Scan</div>
+                <div class="stat-label">上次扫描</div>
               </div>
             </div>
           </div>
@@ -1521,15 +1759,15 @@
 
           <div v-if="loading" class="loading">
             <div class="spinner"></div>
-            <span>Loading wallpapers...</span>
+            <span>正在加载壁纸...</span>
           </div>
 
           <div v-else class="content-shell">
             <section class="library-panel">
               <div v-if="!appState?.items?.length" class="empty-state">
                 <div class="icon">🖼️</div>
-                <div class="title">No wallpapers found</div>
-                <div class="desc">Try changing the scan root directory</div>
+                <div class="title">没有找到壁纸</div>
+                <div class="desc">试试修改扫描目录</div>
               </div>
 
               <div v-else class="grid">
@@ -1564,7 +1802,7 @@
                         @change="toggleItemBlur(item, $event)"
                       />
                       <span class="mini-track"></span>
-                      <span class="mini-label">{{ isBlurred(item.path) ? 'Blur On' : 'Blur' }}</span>
+                      <span class="mini-label">{{ isBlurred(item.path) ? '已模糊' : '模糊' }}</span>
                     </label>
                   </div>
                   <div class="meta">
@@ -1583,7 +1821,7 @@
             <div class="detail-header">
               <div>
                 <div class="detail-title">{{ selectedItem.name }}</div>
-                <div class="detail-sub">{{ getKindLabel(selectedItem.kind) }} · {{ selectedSettingsCount }} settings</div>
+                <div class="detail-sub">{{ getKindLabel(selectedItem.kind) }} · {{ selectedSettingsCount }} 项设置</div>
               </div>
               <button class="btn drawer-close" @click="closeSettings">×</button>
             </div>
@@ -1603,15 +1841,15 @@
 
             <div class="detail-path">{{ selectedItem.path }}</div>
 
-            <button class="btn btn-accent" @click="applySelectedWallpaper">Apply This Wallpaper</button>
+            <button class="btn btn-accent" @click="applySelectedWallpaper">应用这张壁纸</button>
 
-            <div v-if="propertyState.loading" class="property-placeholder">Loading project settings...</div>
+            <div v-if="propertyState.loading" class="property-placeholder">正在加载项目设置...</div>
             <div v-else-if="propertyState.error" class="property-placeholder error">{{ propertyState.error }}</div>
             <div v-else-if="selectedItem.kind !== 'project'" class="property-placeholder">
-              This item is not a Wallpaper Engine project, so it has no editable Wallpaper Engine properties.
+              当前项目不是 Wallpaper Engine 项目，因此没有可编辑的 Wallpaper Engine 属性。
             </div>
             <div v-else-if="!propertyState.properties.length" class="property-placeholder">
-              This project does not expose editable properties.
+              这个项目没有暴露可编辑属性。
             </div>
             <div v-else class="property-list">
               <div v-for="prop in propertyState.properties" :key="prop.key" class="property-card">
@@ -1628,7 +1866,7 @@
                       @change="setBooleanProperty(prop, $event.target.checked)"
                     />
                     <span class="toggle-track"></span>
-                    <span class="toggle-text">{{ propertyDrafts[prop.key] === '1' ? 'On' : 'Off' }}</span>
+                    <span class="toggle-text">{{ propertyDrafts[prop.key] === '1' ? '开' : '关' }}</span>
                   </label>
                 </div>
 
@@ -1671,7 +1909,7 @@
                     v-model="propertyDrafts[prop.key]"
                     @keydown.enter.prevent="saveProjectProperty(prop)"
                   />
-                  <button class="btn" @click="saveProjectProperty(prop)">Save</button>
+                  <button class="btn" @click="saveProjectProperty(prop)">保存</button>
                 </div>
               </div>
             </div>

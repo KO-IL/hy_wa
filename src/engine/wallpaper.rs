@@ -133,7 +133,8 @@ fn run_wallpaperengine(state: &mut AppState, wallpaper: &str) -> i32 {
     };
     let output = state.settings.output.trim();
     let mut cmd = Command::new(&state.resolved_engine_bin);
-    cmd.args(["--screen-root", output, "--bg", wallpaper, "--fps", "60"]);
+    cmd.args(["--screen-root", output, "--bg", wallpaper]);
+    append_engine_launch_args(state, &mut cmd);
     append_project_overrides(state, wallpaper, &mut cmd);
     if let Some(workdir) = &state.engine_workdir {
         cmd.current_dir(workdir);
@@ -180,6 +181,58 @@ fn run_wallpaperengine(state: &mut AppState, wallpaper: &str) -> i32 {
         Err(err) => {
             eprintln!("Failed to launch `{}`: {err}", state.resolved_engine_bin);
             1
+        }
+    }
+}
+
+fn append_engine_launch_args(state: &AppState, cmd: &mut Command) {
+    let engine = &state.settings.engine;
+    cmd.args(["--fps", &engine.fps.to_string()]);
+
+    if engine.silent {
+        cmd.arg("--silent");
+    }
+    if let Some(volume) = engine.volume {
+        cmd.args(["--volume", &volume.to_string()]);
+    }
+    if engine.no_automute {
+        cmd.arg("--noautomute");
+    }
+    if engine.no_audio_processing {
+        cmd.arg("--no-audio-processing");
+    }
+
+    let scaling = engine.scaling.trim();
+    if !scaling.is_empty() && scaling != "default" {
+        cmd.args(["--scaling", scaling]);
+    }
+
+    let clamping = engine.clamping.trim();
+    if !clamping.is_empty() {
+        cmd.args(["--clamping", clamping]);
+    }
+
+    if let Some(assets_dir) = engine.assets_dir.as_deref() {
+        if !assets_dir.trim().is_empty() {
+            cmd.args(["--assets-dir", assets_dir]);
+        }
+    }
+
+    if engine.disable_mouse {
+        cmd.arg("--disable-mouse");
+    }
+    if engine.disable_parallax {
+        cmd.arg("--disable-parallax");
+    }
+    if engine.no_fullscreen_pause {
+        cmd.arg("--no-fullscreen-pause");
+    }
+    if engine.fullscreen_pause_only_active {
+        cmd.arg("--fullscreen-pause-only-active");
+    }
+    for appid in &engine.fullscreen_pause_ignore_appids {
+        if !appid.trim().is_empty() {
+            cmd.args(["--fullscreen-pause-ignore-appid", appid]);
         }
     }
 }

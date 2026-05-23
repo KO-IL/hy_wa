@@ -18,6 +18,7 @@
 - Supports still images, video wallpapers, and Wallpaper Engine projects
 - Restores the last applied wallpaper automatically on startup
 - Saves per-project Wallpaper Engine property overrides
+- Saves reusable `linux-wallpaperengine` launch options such as FPS, scaling, audio, and fullscreen pause behavior
 - Lets you change scan root and output target from the UI
 - Includes a per-wallpaper privacy blur toggle for hiding previews in the GUI
 
@@ -29,6 +30,7 @@
 - Remembers the last applied wallpaper and restores it on startup
 - Can apply a wallpaper directly from the CLI
 - Stores per-project Wallpaper Engine property overrides
+- Stores reusable Wallpaper Engine launch options in the same config file
 - Lets you change the scan root and target output from the UI
 - Lets you blur individual wallpaper previews from the GUI for privacy
 
@@ -110,7 +112,19 @@ Fields:
 - `output`: target display output used by the wallpaper backend
 - `root`: directory scanned by the web UI
 - `last`: last wallpaper that was applied successfully
+- `engine.*`: saved `linux-wallpaperengine` launch options used for video/project wallpapers
 - `prop`: saved Wallpaper Engine property override entries
+
+Example engine fields:
+
+```ini
+engine.fps=45
+engine.silent=1
+engine.scaling=fill
+engine.clamping=repeat
+engine.no_fullscreen_pause=1
+engine.fullscreen_pause_ignore_appid=steam
+```
 
 ## Environment Variables
 

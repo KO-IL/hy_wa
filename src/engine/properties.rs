@@ -8,7 +8,10 @@ use crate::{
     scanner::resolve_project_dir,
 };
 
-pub fn list_project_properties(state: &AppState, wallpaper: &str) -> io::Result<Vec<ProjectProperty>> {
+pub fn list_project_properties(
+    state: &AppState,
+    wallpaper: &str,
+) -> io::Result<Vec<ProjectProperty>> {
     let Some(project_dir) = resolve_project_dir(std::path::Path::new(wallpaper)) else {
         return Ok(Vec::new());
     };
@@ -23,23 +26,32 @@ pub fn list_project_properties(state: &AppState, wallpaper: &str) -> io::Result<
     if let Some(ld_path) = state.engine_ld_library_path.as_deref() {
         cmd.env("LD_LIBRARY_PATH", ld_path);
     }
-    cmd.stdin(Stdio::null()).stderr(Stdio::piped()).stdout(Stdio::piped());
+    cmd.stdin(Stdio::null())
+        .stderr(Stdio::piped())
+        .stdout(Stdio::piped());
 
     let output = cmd.output()?;
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         let stdout = String::from_utf8_lossy(&output.stdout);
-        let message = stderr.trim().if_empty(stdout.trim()).unwrap_or("failed to list properties");
+        let message = stderr
+            .trim()
+            .if_empty(stdout.trim())
+            .unwrap_or("failed to list properties");
         return Err(io::Error::other(message.to_string()));
     }
 
-    Ok(parse_project_properties(&String::from_utf8_lossy(&output.stdout)))
+    Ok(parse_project_properties(&String::from_utf8_lossy(
+        &output.stdout,
+    )))
 }
 
 pub fn append_project_overrides(state: &AppState, wallpaper: &str, cmd: &mut Command) {
-    let Some(project_dir) = resolve_project_dir(std::path::Path::new(wallpaper))
-        .or_else(|| std::path::Path::new(wallpaper).is_dir().then(|| wallpaper.to_string()))
-    else {
+    let Some(project_dir) = resolve_project_dir(std::path::Path::new(wallpaper)).or_else(|| {
+        std::path::Path::new(wallpaper)
+            .is_dir()
+            .then(|| wallpaper.to_string())
+    }) else {
         return;
     };
 
