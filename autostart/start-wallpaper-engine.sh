@@ -33,16 +33,8 @@ if [ -z "$WALL_SET_BIN" ] || [ ! -x "$WALL_SET_BIN" ]; then
     exit 1
 fi
 
-for _ in $(seq 1 30); do
-    if /usr/bin/swww query >/dev/null 2>&1; then
-        sleep 2
-        # The service restores the last wallpaper once during startup.
-        "$WALL_SET_BIN" &
-        exit 0
-    fi
-
-    /usr/bin/swww-daemon >/dev/null 2>&1 &
-    sleep 1
-done
-
-exit 1
+# The service restores the last wallpaper once during startup. It starts swww
+# itself only when the saved wallpaper is an image, so project/video wallpapers
+# do not briefly show the previous swww wallpaper first.
+"$WALL_SET_BIN" &
+exit 0

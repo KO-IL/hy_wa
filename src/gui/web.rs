@@ -239,7 +239,7 @@ fn build_state_json(state: &AppState) -> String {
         } else {
             body.push_str("null");
         }
-        body.push_str("}");
+        body.push('}');
     }
     body.push_str("]}");
     body
@@ -326,21 +326,23 @@ fn handle_properties(
         return write_text_response(stream, "400 Bad Request", "Missing path.");
     };
 
-    let guard = shared
-        .lock()
-        .map_err(|_| io::Error::other("state lock poisoned"))?;
-    let Some(allowed) = resolve_allowed_media_path(&guard.root, Path::new(path_value)) else {
-        return write_text_response(stream, "400 Bad Request", "Unsupported path.");
+    let (state, allowed_string, kind, project_dir) = {
+        let guard = shared
+            .lock()
+            .map_err(|_| io::Error::other("state lock poisoned"))?;
+        let Some(allowed) = resolve_allowed_media_path(&guard.root, Path::new(path_value)) else {
+            return write_text_response(stream, "400 Bad Request", "Unsupported path.");
+        };
+        let allowed_string = allowed.to_string_lossy().to_string();
+        let kind = classify_target(&allowed);
+        let project_dir = resolve_project_dir(&allowed).unwrap_or_else(|| allowed_string.clone());
+        (guard.clone(), allowed_string, kind, project_dir)
     };
-    let allowed_string = allowed.to_string_lossy().to_string();
-    let kind = classify_target(&allowed);
-    let project_dir = resolve_project_dir(&allowed).unwrap_or_else(|| allowed_string.clone());
     let properties = if kind == MediaKind::Project {
-        list_project_properties(&guard, &allowed_string)?
+        list_project_properties(&state, &allowed_string)?
     } else {
         Vec::new()
     };
-    drop(guard);
 
     let body = build_properties_json(&allowed_string, &project_dir, kind, &properties);
     write_text_response(stream, "200 OK", &body)
@@ -399,10 +401,11 @@ fn handle_set_property(
         }
     }
 
-    let properties = list_project_properties(&guard, &project_dir)?;
-    let body = build_properties_json(&project_dir, &project_dir, MediaKind::Project, &properties);
+    let state = guard.clone();
     drop(guard);
     let _ = save_settings(&settings);
+    let properties = list_project_properties(&state, &project_dir)?;
+    let body = build_properties_json(&project_dir, &project_dir, MediaKind::Project, &properties);
     write_text_response(stream, "200 OK", &body)
 }
 
