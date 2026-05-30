@@ -33,10 +33,29 @@ use state_ops::{apply_and_save, restore_last_wallpaper};
 use wallpaper::prepare_engine_launch;
 use web::run_gui_server;
 
+#[derive(Debug, Eq, PartialEq)]
+enum RunMode {
+    Gui,
+    Restore,
+    Apply(String),
+    Help,
+}
+
 fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
-    let restore_mode = matches!(args.as_slice(), [arg] if arg == "restore" || arg == "--restore");
-    let apply_mode = matches!(args.as_slice(), [arg] if arg != "gui" && arg != "--gui" && arg != "restore" && arg != "--restore");
+    let mode = match parse_run_mode(&args) {
+        Ok(mode) => mode,
+        Err(message) => {
+            eprintln!("{message}\n");
+            print_usage();
+            std::process::exit(2);
+        }
+    };
+
+    if mode == RunMode::Help {
+        print_usage();
+        return;
+    }
 
     let engine_bin =
         env::var("LINUX_WALLPAPERENGINE_BIN").unwrap_or_else(|_| DEFAULT_ENGINE_BIN.to_string());
@@ -61,16 +80,16 @@ fn main() {
         active_engine_pid: None,
     };
 
-    if restore_mode {
+    if mode == RunMode::Restore {
         restore_last_wallpaper(&mut state);
         std::process::exit(0);
     }
 
-    if apply_mode {
-        println!("Apply mode: {}", args[0]);
+    if let RunMode::Apply(path) = mode {
+        println!("Apply mode: {path}");
         println!("To restore the saved wallpaper, run: cargo run -- restore");
         println!("For web GUI, run: cargo run");
-        let code = apply_and_save(&mut state, &args[0], false);
+        let code = apply_and_save(&mut state, &path, false);
         std::process::exit(code);
     }
 
@@ -89,7 +108,7 @@ fn main() {
 
     let shared_for_bg = std::sync::Arc::clone(&shared);
     thread::spawn(move || {
-        const SCAN_INTERVAL: Duration = Duration::from_secs(10);
+        const SCAN_INTERVAL: Duration = Duration::from_secs(120);
         loop {
             thread::sleep(SCAN_INTERVAL);
             let root = {
@@ -98,12 +117,67 @@ fn main() {
             };
             let wallpapers = scan_wallpapers(&root);
             let mut guard = shared_for_bg.lock().unwrap();
-            guard.wallpapers = wallpapers;
+            if guard.root == root && guard.wallpapers != wallpapers {
+                guard.wallpapers = wallpapers;
+            }
         }
     });
 
     if let Err(err) = run_gui_server(shared) {
         eprintln!("Failed to start GUI server: {err}");
         std::process::exit(1);
+    }
+}
+
+fn parse_run_mode(args: &[String]) -> Result<RunMode, String> {
+    match args {
+        [] => Ok(RunMode::Gui),
+        [arg] if arg == "gui" || arg == "--gui" => Ok(RunMode::Gui),
+        [arg] if arg == "restore" || arg == "--restore" => Ok(RunMode::Restore),
+        [arg] if arg == "help" || arg == "--help" || arg == "-h" => Ok(RunMode::Help),
+        [arg] if arg == "apply" || arg == "--apply" => Err("Missing path for apply.".to_string()),
+        [arg] if arg.starts_with('-') => Err(format!("Unknown option: {arg}")),
+        [arg] => Ok(RunMode::Apply(arg.clone())),
+        [cmd, path] if cmd == "apply" || cmd == "--apply" => Ok(RunMode::Apply(path.clone())),
+        [cmd, ..] if cmd.starts_with('-') => Err(format!("Unknown option: {cmd}")),
+        _ => Err("Too many arguments.".to_string()),
+    }
+}
+
+fn print_usage() {
+    eprintln!(
+        "Usage:\n  wall-set [gui|--gui]\n  wall-set restore|--restore\n  wall-set apply <path>\n  wall-set <path>\n  wall-set --help"
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{parse_run_mode, RunMode};
+
+    fn args(values: &[&str]) -> Vec<String> {
+        values.iter().map(|value| value.to_string()).collect()
+    }
+
+    #[test]
+    fn parse_run_mode_handles_help_without_applying() {
+        assert_eq!(parse_run_mode(&args(&["--help"])), Ok(RunMode::Help));
+        assert_eq!(parse_run_mode(&args(&["-h"])), Ok(RunMode::Help));
+    }
+
+    #[test]
+    fn parse_run_mode_rejects_unknown_options() {
+        assert!(parse_run_mode(&args(&["--bad-option"])).is_err());
+    }
+
+    #[test]
+    fn parse_run_mode_keeps_legacy_apply_path() {
+        assert_eq!(
+            parse_run_mode(&args(&["/tmp/demo.png"])),
+            Ok(RunMode::Apply("/tmp/demo.png".to_string()))
+        );
+        assert_eq!(
+            parse_run_mode(&args(&["apply", "/tmp/demo.png"])),
+            Ok(RunMode::Apply("/tmp/demo.png".to_string()))
+        );
     }
 }

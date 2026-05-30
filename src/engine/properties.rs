@@ -1,12 +1,16 @@
 use std::{
     io,
-    process::{Command, Stdio},
+    process::{Command, Output, Stdio},
+    thread,
+    time::{Duration, Instant},
 };
 
 use crate::{
     model::{AppState, ProjectProperty, ProjectPropertyOption},
     scanner::resolve_project_dir,
 };
+
+const LIST_PROPERTIES_TIMEOUT: Duration = Duration::from_secs(8);
 
 pub fn list_project_properties(
     state: &AppState,
@@ -30,7 +34,7 @@ pub fn list_project_properties(
         .stderr(Stdio::piped())
         .stdout(Stdio::piped());
 
-    let output = cmd.output()?;
+    let output = output_with_timeout(&mut cmd, LIST_PROPERTIES_TIMEOUT)?;
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         let stdout = String::from_utf8_lossy(&output.stdout);
@@ -44,6 +48,26 @@ pub fn list_project_properties(
     Ok(parse_project_properties(&String::from_utf8_lossy(
         &output.stdout,
     )))
+}
+
+fn output_with_timeout(cmd: &mut Command, timeout: Duration) -> io::Result<Output> {
+    let mut child = cmd.spawn()?;
+    let deadline = Instant::now() + timeout;
+
+    loop {
+        if child.try_wait()?.is_some() {
+            return child.wait_with_output();
+        }
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait_with_output();
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                format!("timed out after {}s", timeout.as_secs()),
+            ));
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
 }
 
 pub fn append_project_overrides(state: &AppState, wallpaper: &str, cmd: &mut Command) {

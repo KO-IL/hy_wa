@@ -79,7 +79,7 @@ impl MediaKind {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, Eq, PartialEq)]
 pub struct WallpaperEntry {
     pub path: String,
     pub name: String,
@@ -105,6 +105,7 @@ pub struct ProjectProperty {
     pub options: Vec<ProjectPropertyOption>,
 }
 
+#[derive(Clone)]
 pub struct AppState {
     pub root: PathBuf,
     pub engine_bin: String,

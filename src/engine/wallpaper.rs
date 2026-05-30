@@ -209,7 +209,7 @@ fn append_engine_launch_args(state: &AppState, cmd: &mut Command) {
 
     let clamping = engine.clamping.trim();
     if !clamping.is_empty() {
-        cmd.args(["--clamping", clamping]);
+        cmd.args(["--clamp", clamping]);
     }
 
     if let Some(assets_dir) = engine.assets_dir.as_deref() {

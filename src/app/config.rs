@@ -109,7 +109,9 @@ pub fn save_settings(settings: &Settings) -> std::io::Result<()> {
             body.push('\n');
         }
     }
-    fs::write(path, body)
+    let temp_path = path.with_extension("tmp");
+    fs::write(&temp_path, body)?;
+    fs::rename(temp_path, path)
 }
 
 pub fn load_settings() -> Settings {
